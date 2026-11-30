@@ -2135,7 +2135,7 @@
         });
       } else {
         setDbState("check");
-        lockShow("허용된 계정으로 로그인해야 지시·작업함이 보여요.");
+        lockShow("");
       }
     });
 
@@ -2204,7 +2204,7 @@
   renderNotes();
   renderChat();
   renderDb();
-  lockShow("허용된 계정으로 로그인해야 지시·작업함이 보여요.");
+  lockShow("");
   startAuth();
   setInterval(function(){ if (fbUser && !fbDenied) dbLoad(); }, 5000);
   setMention("all", false);
