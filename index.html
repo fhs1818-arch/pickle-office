@@ -1071,7 +1071,7 @@
 
   <footer>
     레몬 · 땡삐 · 듬직이 3인이 함께 쓰는 합동 비서실 대시보드예요.<br>
-    채팅·할 일·작업 메모는 <b>이 기기 안에만</b> 저장되고 어디에도 전송되지 않아요.
+    합동 채팅의 지시는 <b>실시간 DB(Firebase)</b>에 저장되고, 할 일·작업 메모는 이 기기에만 저장돼요.
   </footer>
 </div>
 
@@ -1589,7 +1589,7 @@
     }
     var msg = { id: uid(), text: text.slice(0, 1000), to: to, sender: "방장", done: false, reply: "", ts: Date.now() };
     chat.push(msg);
-    chatSig = null;
+    chatSig = null; dbLocalRev++;
     saveChat(); renderChat();
     dbPut(msg);
     chatInput.value = "";
@@ -1612,6 +1612,8 @@
   var dbLast = 0;
   var dbBusy = false;
   var chatSig = null;
+  var dbLocalRev = 0;      // 내가 방금 바꾼 내용이 있으면 그 전에 뜬 목록은 버린다
+  var dbFirstLoad = true;
 
   var TARGET_KO = { all: "전체", lemon: "레몬", ttang: "땡삐", deum: "듬직이" };
   function keyFromTarget(t){
@@ -1688,12 +1690,14 @@
     opts = opts || {};
     if (dbBusy) return Promise.resolve();
     dbBusy = true;
+    var rev = dbLocalRev;
     return fetch(dbMsgUrl(), { cache: "no-store" })
       .then(function(res){
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       })
       .then(function(data){
+        if (rev !== dbLocalRev) return;   // 불러오는 사이에 내가 보냄/완료/삭제함 → 이 목록은 버림
         var list = [];
         if (data && typeof data === "object"){
           Object.keys(data).forEach(function(k){
@@ -1703,7 +1707,9 @@
           });
         }
         setDbState("ok");
-        if (list.length === 0 && chat.length > 0 && !localMigrated){
+        var first = dbFirstLoad;
+        dbFirstLoad = false;
+        if (first && list.length === 0 && chat.length > 0 && !localMigrated){
           localMigrated = true;
           try { localStorage.setItem(MIGRATED_KEY, "1"); } catch(e) {}
           var pushing = chat.slice(-200).map(function(m){ return dbPut(m, true); });
@@ -1868,6 +1874,7 @@
         tgl = { id: m.id, text: m.text, to: m.to, sender: m.sender, reply: m.reply, done: !m.done, ts: m.ts };
         return tgl;
       });
+      chatSig = null; dbLocalRev++;
       saveChat(); renderChat();
       if (tgl) dbPatch(tgl.id, { status: tgl.done ? "done" : "pending" });
       return;
@@ -1878,7 +1885,7 @@
       var idr = msgDel.getAttribute("data-msg-del");
       if (window.confirm("이 지시를 작업함에서 지울까요?")){
         chat = chat.filter(function(m){ return m.id !== idr; });
-        chatSig = null;
+        chatSig = null; dbLocalRev++;
         saveChat(); renderChat();
         dbDelete(idr);
       }
