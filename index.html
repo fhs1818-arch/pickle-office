@@ -2028,6 +2028,10 @@
 
     var logoutBtn = e.target.closest("[data-logout]");
     if (logoutBtn){
+      var le = document.getElementById("lockEmail");
+      var lp = document.getElementById("lockPw");
+      if (le) le.value = "";
+      if (lp) lp.value = "";
       if (fbAuth){
         fbAuth.signOut().then(function(){ lockShow("로그아웃했어요. 다시 로그인해 주세요."); });
       }
@@ -2190,6 +2194,10 @@
 
     if (lockOutEl) lockOutEl.addEventListener("click", function(){
       lockMsg("");
+      var emEl = document.getElementById("lockEmail");
+      var pwEl = document.getElementById("lockPw");
+      if (emEl) emEl.value = "";
+      if (pwEl) pwEl.value = "";
       if (fbAuth) fbAuth.signOut();
     });
 
