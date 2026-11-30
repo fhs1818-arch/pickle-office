@@ -385,6 +385,10 @@
   .db-state.is-set{background:var(--ttang-soft);border-color:var(--ttang-line);color:var(--ttang-deep)}
   .dot.off{background:#C0B09A;animation:none;box-shadow:none}
   .dot.wait{background:var(--ttang);animation:none;box-shadow:none}
+  .dot.ok{background:#5FA83F;animation:none;box-shadow:none}
+  .pill-db{background:var(--sky-soft,#EAF5FA);border-color:var(--sky-line);color:#3F6B7D;font-weight:700}
+  .pill-db.is-ok{background:var(--green-soft);border-color:var(--green-line);color:var(--green-deep)}
+  .msg-reply{margin:2px 0 0 2px;padding:6px 9px;border-left:2px solid #CBD9C0;background:#F7FBF3;border-radius:0 8px 8px 0;font-size:12px;color:#5D6B52;white-space:pre-wrap}
 
   /* ---------- member roles ---------- */
   .roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:2px 0 12px}
@@ -853,6 +857,7 @@
     <div class="pills">
       <span class="pill">☀️ <span id="todayLabel">12월 1일 화요일</span></span>
       <span class="pill pill-status"><i class="dot"></i><span>3인 대기 중</span></span>
+      <span class="pill pill-db" id="dbBadge"><i class="dot wait"></i><span>실시간 DB 확인 중</span></span>
       <span class="pill pill-clock">⏱ <span id="clock">--:--:--</span></span>
     </div>
     <div class="pills">
@@ -918,22 +923,20 @@
     <form class="composer" data-chat-form>
       <textarea class="chat-input" id="chatInput" data-chat-input maxlength="1000" placeholder="@땡삐 이번 주 청약 일정 조사해 줘 — 처럼 누구에게 무엇을 시킬지 적어 주세요"></textarea>
       <div class="composer-row">
-        <span class="composer-hint">보낸 지시는 이 기기에 저장돼요. 실시간 DB 주소를 넣어 두면 다음 단계에서 셋이 함께 볼 수 있게 연결할 수 있어요.</span>
+        <span class="composer-hint">보낸 지시는 실시간 DB에 저장돼요. 5초마다 새로 불러와 셋이 같은 작업함을 봅니다.</span>
         <button class="chat-send" type="submit">지시 남기기</button>
       </div>
     </form>
 
     <details class="db-panel">
-      <summary>⚙️ 실시간 DB 연결 (선택) <span class="chat-count" data-chat-count>아직 남긴 지시가 없어요</span></summary>
+      <summary>⚙️ 실시간 DB 상태 <span class="chat-count" data-chat-count>아직 남긴 지시가 없어요</span></summary>
       <div class="db-body">
-        <p class="note">지금은 이 브라우저에만 저장돼요. 무료 실시간 DB(Firebase Realtime Database · Supabase 등)의 주소를 넣어 두면, 다음 단계에서 이 작업함을 다른 피클과 실시간으로 주고받게 연결할 수 있어요.</p>
-        <label for="dbUrl">DB 주소 (https://…)</label>
-        <input class="db-input" id="dbUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://your-project.firebaseio.com">
+        <p class="note">지시는 무료 Firebase Realtime Database에 저장돼요. 이 페이지·다른 브라우저·각 피클이 같은 목록을 보고, 5초마다 새로 불러와 맞춰요. 연결이 끊기면 이 기기에 임시로 저장합니다.</p>
+        <div class="db-state" id="dbState"><i class="dot wait"></i><span>실시간 DB 확인 중…</span></div>
+        <p class="note" style="margin-top:10px;word-break:break-all">엔드포인트: <span id="dbEndpoint">…</span><br>테스트 모드 규칙 만료: <span id="dbExpire">…</span></p>
         <div class="db-row">
-          <button class="mini" type="button" data-db-save>주소 저장</button>
-          <button class="mini" type="button" data-db-clear>주소 지우기</button>
+          <button class="mini" type="button" data-db-refresh>지금 다시 불러오기</button>
         </div>
-        <div class="db-state" id="dbState"><i class="dot off"></i><span>연결 안 됨 · 이 기기에만 저장 중</span></div>
       </div>
     </details>
   </section>
@@ -1507,6 +1510,13 @@
         bub.className = "bubble";
         bub.textContent = m.text;
 
+        var rp = null;
+        if (m.reply){
+          rp = document.createElement("div");
+          rp.className = "msg-reply";
+          rp.textContent = "↩ " + m.reply;
+        }
+
         var acts = document.createElement("div");
         acts.className = "msg-acts";
         var cp = document.createElement("button");
@@ -1518,7 +1528,9 @@
         dl.type = "button"; dl.setAttribute("data-msg-del", m.id); dl.textContent = "삭제";
         acts.appendChild(cp); acts.appendChild(dn); acts.appendChild(dl);
 
-        wrap.appendChild(top); wrap.appendChild(bub); wrap.appendChild(acts);
+        wrap.appendChild(top); wrap.appendChild(bub);
+        if (rp) wrap.appendChild(rp);
+        wrap.appendChild(acts);
         chatLog.appendChild(wrap);
       });
     }
@@ -1575,35 +1587,169 @@
       text = text.slice(m[0].length).trim();
       if (!text){ toast("누구에게 무엇을 시킬지 같이 적어 주세요."); return false; }
     }
-    chat.push({ id: uid(), text: text.slice(0, 1000), to: to, done: false, ts: Date.now() });
+    var msg = { id: uid(), text: text.slice(0, 1000), to: to, sender: "방장", done: false, reply: "", ts: Date.now() };
+    chat.push(msg);
+    chatSig = null;
     saveChat(); renderChat();
+    dbPut(msg);
     chatInput.value = "";
     setMention(to, false);
     toast(targetLabel(to) + " 남겼어요. 복사해서 그 피클 채팅에 붙여넣으면 바로 시작해요.");
     return true;
   }
 
-  /* ---------- realtime DB setting (stored only; no connection yet) ---------- */
-  var DB_KEY = "pickleOffice.db.v1";
-  function getDbUrl(){ try { return localStorage.getItem(DB_KEY) || ""; } catch(e){ return ""; } }
-  function renderDb(){
-    var url = getDbUrl();
-    var input = document.getElementById("dbUrl");
-    if (input && document.activeElement !== input) input.value = url;
-    var st = document.getElementById("dbState");
-    if (!st) return;
-    var dot = st.querySelector(".dot");
-    var span = st.querySelector("span");
-    if (!url){
-      st.classList.remove("is-set");
-      if (dot) dot.className = "dot off";
-      if (span) span.textContent = "연결 안 됨 · 이 기기에만 저장 중";
-    } else {
-      st.classList.add("is-set");
-      if (dot) dot.className = "dot wait";
-      if (span) span.textContent = "주소 저장됨 · 아직 연결 전 (다음 단계에서 연결)";
-    }
+  /* ---------- realtime DB (Firebase Realtime Database · REST) ---------- */
+  // Spark(무료) · 싱가포르(asia-southeast1) · 테스트 모드 규칙(2026-12-31 만료)
+  var DB_CFG = {
+    base: "https://lemon-pickle-office-default-rtdb.asia-southeast1.firebasedatabase.app",
+    room: "room_ixaxt32p",
+    expires: "2026-12-31"
+  };
+  var DB_PATH = DB_CFG.base + "/" + DB_CFG.room + "/messages";
+  function dbMsgUrl(id){ return DB_PATH + (id ? "/" + encodeURIComponent(id) + ".json" : ".json"); }
+
+  var dbState = "check";   // check | ok | fail
+  var dbLast = 0;
+  var dbBusy = false;
+  var chatSig = null;
+
+  var TARGET_KO = { all: "전체", lemon: "레몬", ttang: "땡삐", deum: "듬직이" };
+  function keyFromTarget(t){
+    if (t === "레몬") return "lemon";
+    if (t === "땡삐") return "ttang";
+    if (t === "듬직이") return "deum";
+    return "all";
   }
+  function recordOf(m){
+    return {
+      id: m.id,
+      target: TARGET_KO[m.to] || "전체",
+      sender: m.sender || "방장",
+      text: m.text,
+      status: m.done ? "done" : "pending",
+      reply: m.reply || "",
+      createdAt: m.ts
+    };
+  }
+  function fromRecord(key, r){
+    var d = new Date();
+    return {
+      id: r.id || key,
+      to: keyFromTarget(r.target),
+      sender: r.sender || "방장",
+      text: typeof r.text === "string" ? r.text : "",
+      done: r.status === "done",
+      reply: typeof r.reply === "string" ? r.reply : "",
+      ts: typeof r.createdAt === "number" ? r.createdAt : d.getTime()
+    };
+  }
+  function signatureOf(list){
+    return list.map(function(m){ return m.id + "|" + (m.done ? 1 : 0) + "|" + (m.reply || "") + "|" + m.text; }).join("§");
+  }
+  function clockLabel(ms){
+    if (!ms) return "-";
+    var p = kstParts(new Date(ms));
+    return pad(p.h) + ":" + pad(p.mi) + ":" + pad(p.s);
+  }
+
+  function renderDb(errMsg){
+    var badge = document.getElementById("dbBadge");
+    var label = dbState === "ok" ? "실시간 DB 연결됨"
+              : dbState === "fail" ? "실시간 DB 연결 실패"
+              : "실시간 DB 확인 중";
+    if (badge){
+      var bd = badge.querySelector(".dot");
+      if (bd) bd.className = "dot " + (dbState === "ok" ? "ok" : dbState === "fail" ? "off" : "wait");
+      var bs = badge.querySelector("span");
+      if (bs) bs.textContent = label;
+      badge.classList.toggle("is-ok", dbState === "ok");
+      badge.setAttribute("title", dbState === "ok" ? DB_PATH + ".json" : label);
+    }
+    var st = document.getElementById("dbState");
+    if (st){
+      st.classList.toggle("is-set", dbState === "ok");
+      var d2 = st.querySelector(".dot");
+      if (d2) d2.className = "dot " + (dbState === "ok" ? "ok" : dbState === "fail" ? "off" : "wait");
+      var s2 = st.querySelector("span");
+      if (s2){
+        if (dbState === "ok") s2.textContent = "실시간 DB 연결됨 · 마지막 확인 " + clockLabel(dbLast) + " · 규칙 만료 " + DB_CFG.expires;
+        else if (dbState === "fail") s2.textContent = "실시간 DB에 연결하지 못했어요" + (errMsg ? " (" + errMsg + ")" : "") + " · 이 기기에 임시 저장 중";
+        else s2.textContent = "실시간 DB 확인 중…";
+      }
+    }
+    var ep = document.getElementById("dbEndpoint");
+    if (ep) ep.textContent = DB_PATH + ".json";
+    var ex = document.getElementById("dbExpire");
+    if (ex) ex.textContent = DB_CFG.expires + " 00:00 (한국 시간)";
+  }
+  function setDbState(state, errMsg){ dbState = state; if (state === "ok") dbLast = Date.now(); renderDb(errMsg); }
+
+  function dbLoad(opts){
+    opts = opts || {};
+    if (dbBusy) return Promise.resolve();
+    dbBusy = true;
+    return fetch(dbMsgUrl(), { cache: "no-store" })
+      .then(function(res){
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function(data){
+        var list = [];
+        if (data && typeof data === "object"){
+          Object.keys(data).forEach(function(k){
+            var r = data[k];
+            if (!r || typeof r !== "object" || typeof r.text !== "string") return;
+            list.push(fromRecord(k, r));
+          });
+        }
+        setDbState("ok");
+        if (list.length === 0 && chat.length > 0 && !localMigrated){
+          localMigrated = true;
+          try { localStorage.setItem(MIGRATED_KEY, "1"); } catch(e) {}
+          var pushing = chat.slice(-200).map(function(m){ return dbPut(m, true); });
+          Promise.all(pushing).then(function(){ dbBusy = false; setTimeout(function(){ dbLoad(); }, 600); });
+          return;
+        }
+        var sig = signatureOf(list);
+        if (sig !== chatSig){ chatSig = sig; chat = list; saveChat(); renderChat(); }
+      })
+      .catch(function(err){
+        setDbState("fail", err && err.message ? err.message : "연결 오류");
+        if (opts.loud) toast("실시간 DB에 연결하지 못했어요. 이 기기에만 저장합니다.");
+      })
+      .then(function(){ dbBusy = false; });
+  }
+
+  function dbWrite(url, method, body){
+    var opt = { method: method, cache: "no-store" };
+    if (body !== undefined){
+      opt.headers = { "Content-Type": "application/json" };
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(url, opt).then(function(res){
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setDbState("ok");
+      return true;
+    }).catch(function(err){
+      setDbState("fail", err && err.message ? err.message : "요청 실패");
+      toast("실시간 DB에 반영하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      return false;
+    });
+  }
+  function dbPut(m, silent){
+    var before = dbState;
+    if (!silent) setDbState(before === "ok" ? "ok" : "check");
+    return dbWrite(dbMsgUrl(m.id), "PUT", recordOf(m)).then(function(ok){
+      if (ok && silent !== true) chatSig = null;
+      return ok;
+    });
+  }
+  function dbPatch(id, patch){ chatSig = null; return dbWrite(dbMsgUrl(id), "PATCH", patch); }
+  function dbDelete(id){ chatSig = null; return dbWrite(dbMsgUrl(id), "DELETE"); }
+
+  var MIGRATED_KEY = "pickleOffice.dbMigrated.v1";
+  var localMigrated = false;
+  try { localMigrated = localStorage.getItem(MIGRATED_KEY) === "1"; } catch(e) {}
 
   /* ---------- sheet ---------- */
   var SHEET = {
@@ -1716,8 +1862,14 @@
     var msgDone = e.target.closest("[data-msg-done]");
     if (msgDone){
       var idd = msgDone.getAttribute("data-msg-done");
-      chat = chat.map(function(m){ return m.id === idd ? { id: m.id, text: m.text, to: m.to, done: !m.done, ts: m.ts } : m; });
+      var tgl = null;
+      chat = chat.map(function(m){
+        if (m.id !== idd) return m;
+        tgl = { id: m.id, text: m.text, to: m.to, sender: m.sender, reply: m.reply, done: !m.done, ts: m.ts };
+        return tgl;
+      });
       saveChat(); renderChat();
+      if (tgl) dbPatch(tgl.id, { status: tgl.done ? "done" : "pending" });
       return;
     }
 
@@ -1726,27 +1878,17 @@
       var idr = msgDel.getAttribute("data-msg-del");
       if (window.confirm("이 지시를 작업함에서 지울까요?")){
         chat = chat.filter(function(m){ return m.id !== idr; });
+        chatSig = null;
         saveChat(); renderChat();
+        dbDelete(idr);
       }
       return;
     }
 
-    var dbSave = e.target.closest("[data-db-save]");
-    if (dbSave){
-      var input = document.getElementById("dbUrl");
-      var url = (input ? input.value : "").trim();
-      if (!/^https:\/\/[^\s]+$/i.test(url)){ toast("https:// 로 시작하는 DB 주소를 넣어 주세요."); return; }
-      try { localStorage.setItem(DB_KEY, url); } catch(e) { toast("이 브라우저에서는 저장이 막혀 있어요."); return; }
-      renderDb();
-      toast("DB 주소를 저장했어요. 실시간 연결은 다음 단계에서 붙일 수 있어요.");
-      return;
-    }
-
-    var dbClear = e.target.closest("[data-db-clear]");
-    if (dbClear){
-      try { localStorage.removeItem(DB_KEY); } catch(e) {}
-      renderDb();
-      toast("DB 주소를 지웠어요. 다시 이 기기에만 저장합니다.");
+    var dbRefresh = e.target.closest("[data-db-refresh]");
+    if (dbRefresh){
+      setDbState("check");
+      dbLoad({ loud: true });
       return;
     }
 
@@ -1816,6 +1958,8 @@
   renderNotes();
   renderChat();
   renderDb();
+  dbLoad();
+  setInterval(function(){ dbLoad(); }, 5000);
   setMention("all", false);
   greeting();
   tick();
