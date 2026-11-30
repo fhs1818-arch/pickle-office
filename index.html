@@ -836,10 +836,66 @@
   .badge-new{display:inline-flex;align-items:center;gap:4px;background:var(--ttang-soft);border:1px solid var(--ttang-line);
     color:var(--ttang-deep);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700}
 
+  /* ---------- login lock ---------- */
+  .lock{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:22px;
+    background:radial-gradient(900px 520px at 50% -60px,#FFF9EE 0%,rgba(255,249,238,0) 62%),var(--bg);
+    overflow:auto}
+  .lock[hidden]{display:none}
+  .lock-card{width:100%;max-width:372px;background:var(--card);border:1px solid var(--line-2);border-radius:22px;
+    padding:26px 22px 20px;box-shadow:0 18px 44px rgba(120,90,50,.13);text-align:center}
+  .lock-ico{font-size:32px;line-height:1}
+  .lock-title{margin:10px 0 5px;font-size:19px;letter-spacing:-.02em}
+  .lock-sub{margin:0 0 18px;font-size:12.5px;line-height:1.65;color:var(--ink-2)}
+  .lock-btn{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border:1px solid var(--line-2);background:#FFFDF9;color:#4A382A;border-radius:14px;
+    padding:12px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .lock-btn.go{background:var(--green-soft);border-color:var(--green-line);color:var(--green-deep)}
+  .lock-btn:active{transform:scale(.98)}
+  .lock-btn[disabled]{opacity:.55;cursor:default}
+  .lock-sep{display:flex;align-items:center;gap:8px;margin:13px 0;color:var(--ink-3);font-size:11px}
+  .lock-sep::before,.lock-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+  .lock-mail{display:none;text-align:left;margin-top:2px}
+  .lock-mail.open{display:block}
+  .lock-field{margin-bottom:8px}
+  .lock-field label{display:block;font-size:11.5px;font-weight:700;color:var(--ink-2);margin-bottom:4px}
+  .lock-field input{width:100%;border:1px solid var(--line-2);border-radius:12px;background:#FFFDF9;
+    padding:10px 12px;font-family:inherit;font-size:13px;color:#4A382A}
+  .lock-field input:focus{outline:2px solid var(--green-line);outline-offset:1px}
+  .lock-msg{min-height:17px;margin:10px 0 0;font-size:12px;line-height:1.55;color:#B4634F}
+  .lock-msg.ok{color:var(--green-deep)}
+  .lock-out{display:none;border:none;background:none;color:var(--ink-3);font-family:inherit;font-size:11.5px;
+    font-weight:700;text-decoration:underline;cursor:pointer;margin-top:10px}
+  .lock-out.show{display:inline-block}
+  .lock-foot{margin:14px 0 0;font-size:11px;color:var(--ink-3);line-height:1.6}
+  body.locked{overflow:hidden}
+
 </style>
 </head>
 <body>
-<noscript><p style="max-width:560px;margin:0 auto 12px;background:#FFF3E0;border:1px solid #F0DDBE;color:#7A5B33;border-radius:14px;padding:12px 14px;font-size:13px">이 페이지의 배지·채팅·할 일 저장 기능은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜면 바로 동작합니다.</p></noscript>
+<noscript><p style="max-width:560px;margin:0 auto 12px;background:#FFF3E0;border:1px solid #F0DDBE;color:#7A5B33;border-radius:14px;padding:12px 14px;font-size:13px">이 비서실은 로그인 후에 열려요. 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+
+<!-- 0) login lock -->
+<div class="lock" id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div class="lock-card">
+    <div class="lock-ico">🔒</div>
+    <h2 class="lock-title" id="lockTitle">비서실 잠금</h2>
+    <p class="lock-sub" id="lockSub">허용된 계정으로 로그인해야 지시·작업함이 보여요.</p>
+    <button class="lock-btn go" type="button" id="lockGoogle">Google 계정으로 로그인</button>
+    <div class="lock-sep">또는</div>
+    <button class="lock-btn" type="button" id="lockMailToggle" aria-expanded="false" aria-controls="lockMailForm">이메일로 로그인</button>
+    <form class="lock-mail" id="lockMailForm" novalidate>
+      <div class="lock-field"><label for="lockEmail">이메일</label>
+        <input id="lockEmail" type="email" autocomplete="username" inputmode="email" placeholder="you@example.com"></div>
+      <div class="lock-field"><label for="lockPw">비밀번호</label>
+        <input id="lockPw" type="password" autocomplete="current-password"></div>
+      <button class="lock-btn" type="submit" id="lockMailBtn">로그인</button>
+    </form>
+    <p class="lock-msg" id="lockMsg"></p>
+    <button class="lock-out" type="button" id="lockOut">다른 계정으로 로그인</button>
+    <p class="lock-foot">레몬 · 땡삐 · 듬직이 합동 비서실<br>승인된 계정만 열람할 수 있어요.</p>
+  </div>
+</div>
+
 <div class="app">
 
   <!-- 1) header -->
@@ -933,9 +989,10 @@
       <div class="db-body">
         <p class="note">지시는 무료 Firebase Realtime Database에 저장돼요. 이 페이지·다른 브라우저·각 피클이 같은 목록을 보고, 5초마다 새로 불러와 맞춰요. 연결이 끊기면 이 기기에 임시로 저장합니다.</p>
         <div class="db-state" id="dbState"><i class="dot wait"></i><span>실시간 DB 확인 중…</span></div>
-        <p class="note" style="margin-top:10px;word-break:break-all">엔드포인트: <span id="dbEndpoint">…</span><br>테스트 모드 규칙 만료: <span id="dbExpire">…</span></p>
+        <p class="note" style="margin-top:10px;word-break:break-all">엔드포인트: <span id="dbEndpoint">…</span><br>접근 권한: <span id="dbExpire">로그인한 허용 계정만</span></p>
         <div class="db-row">
           <button class="mini" type="button" data-db-refresh>지금 다시 불러오기</button>
+          <button class="mini" type="button" data-logout>로그아웃</button>
         </div>
       </div>
     </details>
@@ -1215,6 +1272,8 @@
   <p class="note" style="margin-top:12px">새 자리가 필요하면 “비서실에 ○○ 자리 추가해줘”라고 말씀해 주세요.</p>
 </template>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1598,15 +1657,79 @@
     return true;
   }
 
-  /* ---------- realtime DB (Firebase Realtime Database · REST) ---------- */
-  // Spark(무료) · 싱가포르(asia-southeast1) · 테스트 모드 규칙(2026-12-31 만료)
+  /* ---------- realtime DB (Firebase Realtime Database · REST + Auth) ---------- */
+  // Spark(무료) · 싱가포르(asia-southeast1) · 규칙: 로그인한 허용 계정만 읽기/쓰기
+  var FB_CFG = {
+    apiKey: "AIzaSyCXL9reminE5YluHFNVQpRRY9EH6-9jy0Q",
+    authDomain: "lemon-pickle-office.firebaseapp.com",
+    databaseURL: "https://lemon-pickle-office-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "lemon-pickle-office",
+    storageBucket: "lemon-pickle-office.firebasestorage.app",
+    messagingSenderId: "977290846554",
+    appId: "1:977290846554:web:041a968855cdcf2efad363"
+  };
   var DB_CFG = {
-    base: "https://lemon-pickle-office-default-rtdb.asia-southeast1.firebasedatabase.app",
+    base: FB_CFG.databaseURL,
     room: "room_ixaxt32p",
-    expires: "2026-12-31"
+    access: "로그인한 허용 계정만"
   };
   var DB_PATH = DB_CFG.base + "/" + DB_CFG.room + "/messages";
   function dbMsgUrl(id){ return DB_PATH + (id ? "/" + encodeURIComponent(id) + ".json" : ".json"); }
+
+  /* ---------- auth (Google · 이메일) ---------- */
+  var fbAuth = null, fbUser = null, fbToken = "", fbTokenAt = 0, fbDenied = false;
+  var lockEl = document.getElementById("lockScreen");
+  var lockMsgEl = document.getElementById("lockMsg");
+  var lockOutEl = document.getElementById("lockOut");
+  function lockMsg(text, ok){
+    if (!lockMsgEl) return;
+    lockMsgEl.textContent = text || "";
+    lockMsgEl.className = "lock-msg" + (ok ? " ok" : "");
+  }
+  function lockShow(text){
+    if (!lockEl) return;
+    lockEl.hidden = false;
+    document.body.classList.add("locked");
+    if (text) lockMsg(text);
+  }
+  function lockHide(){
+    if (!lockEl) return;
+    lockEl.hidden = true;
+    document.body.classList.remove("locked");
+    lockMsg("");
+  }
+  function tokenFresh(){ return fbToken && (Date.now() - fbTokenAt < 45 * 60 * 1000); }
+  function getToken(force){
+    if (!fbUser) return Promise.reject(new Error("로그인 필요"));
+    if (!force && tokenFresh()) return Promise.resolve(fbToken);
+    return fbUser.getIdToken(!!force).then(function(t){ fbToken = t; fbTokenAt = Date.now(); return t; });
+  }
+  function accessDenied(){
+    fbDenied = true;
+    fbToken = ""; fbTokenAt = 0;
+    setDbState("fail", "권한 없음");
+    if (lockOutEl) lockOutEl.classList.add("show");
+    lockShow("이 계정에는 비서실 접근 권한이 없어요.\n허용된 계정으로 다시 로그인해 주세요.");
+  }
+  function dbReq(path, opt, retried){
+    return getToken(false).then(function(t){
+      var url = DB_CFG.base + path + "?auth=" + encodeURIComponent(t);
+      return fetch(url, opt || {}).then(function(res){
+        if ((res.status === 401 || res.status === 403)){
+          if (!retried){
+            return getToken(true).then(function(t2){
+              return fetch(DB_CFG.base + path + "?auth=" + encodeURIComponent(t2), opt || {}).then(function(r2){
+                if (r2.status === 401 || r2.status === 403) accessDenied();
+                return r2;
+              });
+            });
+          }
+          accessDenied();
+        }
+        return res;
+      });
+    });
+  }
 
   var dbState = "check";   // check | ok | fail
   var dbLast = 0;
@@ -1674,7 +1797,7 @@
       if (d2) d2.className = "dot " + (dbState === "ok" ? "ok" : dbState === "fail" ? "off" : "wait");
       var s2 = st.querySelector("span");
       if (s2){
-        if (dbState === "ok") s2.textContent = "실시간 DB 연결됨 · 마지막 확인 " + clockLabel(dbLast) + " · 규칙 만료 " + DB_CFG.expires;
+        if (dbState === "ok") s2.textContent = "실시간 DB 연결됨 · 마지막 확인 " + clockLabel(dbLast) + (fbUser && fbUser.email ? " · " + fbUser.email : "");
         else if (dbState === "fail") s2.textContent = "실시간 DB에 연결하지 못했어요" + (errMsg ? " (" + errMsg + ")" : "") + " · 이 기기에 임시 저장 중";
         else s2.textContent = "실시간 DB 확인 중…";
       }
@@ -1682,16 +1805,17 @@
     var ep = document.getElementById("dbEndpoint");
     if (ep) ep.textContent = DB_PATH + ".json";
     var ex = document.getElementById("dbExpire");
-    if (ex) ex.textContent = DB_CFG.expires + " 00:00 (한국 시간)";
+    if (ex) ex.textContent = DB_CFG.access;
   }
   function setDbState(state, errMsg){ dbState = state; if (state === "ok") dbLast = Date.now(); renderDb(errMsg); }
 
   function dbLoad(opts){
     opts = opts || {};
     if (dbBusy) return Promise.resolve();
+    if (!fbUser) return Promise.resolve();
     dbBusy = true;
     var rev = dbLocalRev;
-    return fetch(dbMsgUrl(), { cache: "no-store" })
+    return dbReq("/" + DB_CFG.room + "/messages.json", { cache: "no-store" })
       .then(function(res){
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
@@ -1726,13 +1850,13 @@
       .then(function(){ dbBusy = false; });
   }
 
-  function dbWrite(url, method, body){
+  function dbWrite(path, method, body){
     var opt = { method: method, cache: "no-store" };
     if (body !== undefined){
       opt.headers = { "Content-Type": "application/json" };
       opt.body = JSON.stringify(body);
     }
-    return fetch(url, opt).then(function(res){
+    return dbReq(path, opt).then(function(res){
       if (!res.ok) throw new Error("HTTP " + res.status);
       setDbState("ok");
       return true;
@@ -1742,16 +1866,19 @@
       return false;
     });
   }
+  function msgPath(id){
+    return "/" + DB_CFG.room + "/messages" + (id ? "/" + encodeURIComponent(id) : "") + ".json";
+  }
   function dbPut(m, silent){
     var before = dbState;
     if (!silent) setDbState(before === "ok" ? "ok" : "check");
-    return dbWrite(dbMsgUrl(m.id), "PUT", recordOf(m)).then(function(ok){
+    return dbWrite(msgPath(m.id), "PUT", recordOf(m)).then(function(ok){
       if (ok && silent !== true) chatSig = null;
       return ok;
     });
   }
-  function dbPatch(id, patch){ chatSig = null; return dbWrite(dbMsgUrl(id), "PATCH", patch); }
-  function dbDelete(id){ chatSig = null; return dbWrite(dbMsgUrl(id), "DELETE"); }
+  function dbPatch(id, patch){ chatSig = null; return dbWrite(msgPath(id), "PATCH", patch); }
+  function dbDelete(id){ chatSig = null; return dbWrite(msgPath(id), "DELETE"); }
 
   var MIGRATED_KEY = "pickleOffice.dbMigrated.v1";
   var localMigrated = false;
@@ -1899,6 +2026,14 @@
       return;
     }
 
+    var logoutBtn = e.target.closest("[data-logout]");
+    if (logoutBtn){
+      if (fbAuth){
+        fbAuth.signOut().then(function(){ lockShow("로그아웃했어요. 다시 로그인해 주세요."); });
+      }
+      return;
+    }
+
     var clrNote = e.target.closest("[data-note-clear]");
     if (clrNote){
       var nk = clrNote.getAttribute("data-note-clear");
@@ -1959,14 +2094,119 @@
     }
   });
 
+  /* ---------- auth wiring ---------- */
+  function authErrorText(err){
+    var code = err && err.code ? err.code : "";
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "로그인 창을 닫았어요. 다시 시도해 주세요.";
+    if (code === "auth/popup-blocked") return "팝업이 막혀 있어요. 다시 시도해 주세요.";
+    if (code === "auth/unauthorized-domain") return "이 주소는 Google 로그인 승인 도메인이 아니에요. (" + location.hostname + ")";
+    if (code === "auth/operation-not-allowed") return "이 로그인 방법이 아직 켜져 있지 않아요.";
+    if (code === "auth/account-exists-with-different-credential") return "같은 이메일로 다른 방식의 계정이 있어요. 이메일로 로그인해 보세요.";
+    if (code === "auth/too-many-requests") return "시도가 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
+    if (code === "auth/network-request-failed") return "네트워크 연결을 확인해 주세요.";
+    return "로그인하지 못했어요" + (err && err.message ? (" (" + err.message + ")") : ".");
+  }
+  function startAuth(){
+    if (!window.firebase || typeof window.firebase.initializeApp !== "function"){
+      lockMsg("로그인 모듈을 불러오지 못했어요. 새로고침해 주세요.");
+      return;
+    }
+    try {
+      if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(FB_CFG);
+      fbAuth = firebase.auth();
+    } catch(e){
+      lockMsg("로그인을 시작하지 못했어요. 새로고침해 주세요.");
+      return;
+    }
+
+    fbAuth.onAuthStateChanged(function(user){
+      fbUser = user || null;
+      fbToken = ""; fbTokenAt = 0;
+      if (user){
+        fbDenied = false;
+        if (lockOutEl) lockOutEl.classList.remove("show");
+        user.getIdToken().then(function(t){
+          fbToken = t; fbTokenAt = Date.now();
+          lockHide();
+          setDbState("check");
+          return dbLoad({ loud: true });
+        }).catch(function(){
+          lockShow("로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.");
+        });
+      } else {
+        setDbState("check");
+        lockShow("허용된 계정으로 로그인해야 지시·작업함이 보여요.");
+      }
+    });
+
+    var gBtn = document.getElementById("lockGoogle");
+    if (gBtn) gBtn.addEventListener("click", function(){
+      if (!fbAuth) return;
+      lockMsg("Google 로그인 창을 여는 중…", true);
+      var provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      fbAuth.signInWithPopup(provider).catch(function(err){
+        var code = err && err.code ? err.code : "";
+        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment"){
+          lockMsg("팝업이 막혀 있어 페이지로 잠시 이동해 로그인할게요…", true);
+          fbAuth.signInWithRedirect(provider);
+          return;
+        }
+        lockMsg(authErrorText(err));
+      });
+    });
+
+    var mToggle = document.getElementById("lockMailToggle");
+    var mForm = document.getElementById("lockMailForm");
+    if (mToggle && mForm) mToggle.addEventListener("click", function(){
+      var open = mForm.classList.toggle("open");
+      mToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open){
+        var em = document.getElementById("lockEmail");
+        if (em) em.focus({ preventScroll: true });
+      }
+    });
+    if (mForm) mForm.addEventListener("submit", function(e){
+      e.preventDefault();
+      if (!fbAuth) return;
+      var emEl = document.getElementById("lockEmail");
+      var pwEl = document.getElementById("lockPw");
+      var btn = document.getElementById("lockMailBtn");
+      var em = emEl ? emEl.value.trim() : "";
+      var pw = pwEl ? pwEl.value : "";
+      if (!em || !pw){ lockMsg("이메일과 비밀번호를 모두 적어 주세요."); return; }
+      lockMsg("로그인하는 중…", true);
+      if (btn) btn.disabled = true;
+      fbAuth.signInWithEmailAndPassword(em, pw).then(function(){
+        if (pwEl) pwEl.value = "";
+      }).catch(function(err){
+        var code = err && err.code ? err.code : "";
+        if (code === "auth/invalid-email") lockMsg("이메일 주소 형식을 확인해 주세요.");
+        else if (code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-credential" || code === "auth/invalid-login-credentials") lockMsg("이메일 또는 비밀번호가 맞지 않아요.");
+        else if (code === "auth/user-disabled") lockMsg("사용이 중지된 계정이에요.");
+        else lockMsg(authErrorText(err));
+      }).then(function(){ if (btn) btn.disabled = false; });
+    });
+
+    if (lockOutEl) lockOutEl.addEventListener("click", function(){
+      lockMsg("");
+      if (fbAuth) fbAuth.signOut();
+    });
+
+    if (fbAuth.getRedirectResult) fbAuth.getRedirectResult().catch(function(err){
+      lockMsg(authErrorText(err));
+    });
+  }
+
   /* ---------- init ---------- */
   renderRequests();
   renderTodos();
   renderNotes();
   renderChat();
   renderDb();
-  dbLoad();
-  setInterval(function(){ dbLoad(); }, 5000);
+  lockShow("허용된 계정으로 로그인해야 지시·작업함이 보여요.");
+  startAuth();
+  setInterval(function(){ if (fbUser && !fbDenied) dbLoad(); }, 5000);
   setMention("all", false);
   greeting();
   tick();
